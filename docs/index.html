@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#153c32" />
+    <title>VoltCache · Interactive browser demo</title>
+    <link rel="stylesheet" href="./site/style.css" />
+    <script type="module" src="./site/app.mjs"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="VoltCache home"
+        ><span class="mark">V<span>c</span></span
+        >VoltCache</a
+      >
+      <nav class="header-note" aria-label="Page sections">
+        <a href="#create-form">Shorten a link</a
+        ><a href="#trace">Inspect a request</a><a href="#links">Your links</a>
+      </nav>
+      <div class="status" id="status" role="status">
+        <span class="dot"></span
+        ><span id="status-text">Browser simulation</span>
+      </div>
+    </header>
+    <main>
+      <aside class="demo-banner">
+        <strong>Browser demo</strong
+        ><span
+          >JavaScript simulation of LRU, expiry, and fallback. The C++ TCP
+          server and SQLite are not running here.</span
+        ><a href="https://github.com/nomaanmunshi/VoltCache">View C++ source</a>
+      </aside>
+      <section class="intro">
+        <div>
+          <p class="eyebrow hero-label">
+            <span class="mini-dot green"></span> THE C++ PROJECT. EXPLORED IN
+            YOUR BROWSER.
+          </p>
+          <h1>Less waiting.<br /><span>More remembering.</span></h1>
+          <p class="intro-copy">
+            Create a link, resolve it twice, and watch the cache model.<br
+              class="desktop-break"
+            />
+            Explore what changes when data expires or the cache fills up.
+          </p>
+          <div class="hero-actions">
+            <a class="hero-cta" href="#create-form"
+              >Explore the demo
+              <svg class="arrow-icon" viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M4 16 16 4M5 4h11v11" /></svg></a
+            ><span class="hero-detail">No account. No installation.</span>
+          </div>
+        </div>
+        <div
+          class="architecture"
+          aria-label="Illustration of the cache model: LRU eviction and time-based expiration"
+        >
+          <div class="visual-top">
+            <span class="terminal-dot"></span><span>cache policy model</span
+            ><span class="visual-version">JS / BROWSER</span>
+          </div>
+          <div class="cache-visual" aria-hidden="true">
+            <div class="orbit orbit-one"></div>
+            <div class="orbit orbit-two"></div>
+            <div class="stack-layer layer-bottom">
+              <span>TTL</span><i></i><i></i><i></i>
+            </div>
+            <div class="stack-layer layer-middle">
+              <span>LRU</span><i></i><i></i><i></i>
+            </div>
+            <div class="stack-layer layer-top">
+              <span>VC</span><small>IN MEMORY</small>
+            </div>
+            <span class="data-label label-left">GET key</span
+            ><span class="data-label label-right">VALUE</span>
+            <span class="visual-packet packet-in"></span
+            ><span class="visual-packet packet-out"></span>
+          </div>
+          <div class="visual-bottom">
+            <span><i class="mini-dot green"></i> Browser simulation</span
+            ><code>LRU / TTL model</code>
+          </div>
+        </div>
+      </section>
+      <div class="feature-strip" aria-label="Cache capabilities">
+        <span>CACHE-ASIDE</span><span>LRU EVICTION</span
+        ><span>TIME-BASED EXPIRATION</span><span>LOCAL BROWSER STORAGE</span
+        ><span>FALLBACK MODEL</span>
+      </div>
+      <section class="panel demo-controls" aria-label="Simulation controls">
+        <div class="controls-heading">
+          <h2>Try the tradeoffs</h2>
+          <p>
+            Capacity is 3 entries. Resolve four different links to see LRU
+            eviction.
+          </p>
+        </div>
+        <div class="control-row">
+          <label class="cache-switch"
+            ><input id="cache-enabled" type="checkbox" checked />Cache
+            enabled</label
+          >
+          <label class="ttl-control" for="demo-ttl"
+            >Expires after
+            <select id="demo-ttl">
+              <option value="5">5 seconds</option>
+              <option value="15" selected>15 seconds</option>
+              <option value="60">60 seconds</option>
+            </select></label
+          >
+          <button type="button" class="row-button" id="clear-cache">
+            Clear cache
+          </button>
+        </div>
+        <div class="lru-line">
+          <span>LRU → MRU</span>
+          <ol
+            id="cache-order"
+            aria-label="Cached entries, least to most recently used"
+          ></ol>
+        </div>
+        <p id="control-message" class="control-message" role="status">
+          Choose a seeded link below, then resolve it again for a cache hit.
+        </p>
+      </section>
+      <section class="metrics" aria-label="Demo statistics">
+        <article>
+          <span class="metric-label">Cache hit rate</span>
+          <div>
+            <strong id="hit-rate">—</strong
+            ><span class="metric-unit">of cache lookups</span>
+          </div>
+          <div class="meter"><span id="hit-bar"></span></div>
+        </article>
+        <article>
+          <span class="metric-label">Cache hits</span
+          ><strong id="cache-hits">—</strong
+          ><small>From the JavaScript cache</small>
+        </article>
+        <article>
+          <span class="metric-label">Source reads</span
+          ><strong id="db-reads">—</strong
+          ><small>From the browser link store</small>
+        </article>
+        <article>
+          <span class="metric-label">Cache entries</span>
+          <div>
+            <strong id="entries">—</strong
+            ><span class="metric-unit" id="capacity"></span>
+          </div>
+          <small id="ttl-note">Temporary copies</small>
+        </article>
+      </section>
+      <div class="workspace">
+        <section class="panel create-panel">
+          <div class="section-head">
+            <div>
+              <p class="eyebrow">01 / CREATE</p>
+              <h2>Make a short link</h2>
+            </div>
+            <span class="tag">Saved in this browser</span>
+          </div>
+          <form id="create-form">
+            <label for="destination">Destination URL</label>
+            <input
+              id="destination"
+              name="url"
+              type="url"
+              placeholder="https://example.com/something-worth-sharing"
+              required
+              maxlength="2048"
+              autocomplete="url"
+            />
+            <div class="alias-label">
+              <label for="alias">Custom code</label><span>Optional</span>
+            </div>
+            <div class="alias-input">
+              <span>#link=</span
+              ><input
+                id="alias"
+                name="alias"
+                placeholder="my-link"
+                pattern="[A-Za-z0-9_-]{3,32}"
+                maxlength="32"
+                aria-describedby="alias-help"
+              />
+            </div>
+            <p class="input-help" id="alias-help">
+              3–32 letters, numbers, hyphens, or underscores.
+            </p>
+            <button class="primary" id="create-button" type="submit">
+              Create short link
+              <svg class="arrow-icon" viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M4 16 16 4M5 4h11v11" />
+              </svg>
+            </button>
+            <p class="message" id="form-message" role="status"></p>
+          </form>
+          <div class="result" id="result" hidden>
+            <span class="eyebrow">YOUR DEMO LINK IS READY</span>
+            <div class="result-row">
+              <a id="short-url" href="#" target="_blank" rel="noopener"></a
+              ><button class="icon-button" id="copy-button" type="button">
+                Copy
+              </button>
+            </div>
+            <p>
+              Local preview only: this link uses data in this browser and is not
+              a public URL shortener.
+            </p>
+          </div>
+          <div class="note">
+            <span class="note-icon">i</span>
+            <p>
+              This version keeps links in browser storage when available.
+              Clearing the simulated cache leaves the original links intact. Run
+              the repository locally to use real SQLite and C++.
+            </p>
+          </div>
+        </section>
+        <section class="panel trace-panel">
+          <div class="section-head">
+            <div>
+              <p class="eyebrow">02 / INSPECT</p>
+              <h2>Follow a lookup</h2>
+            </div>
+            <span class="live-label"
+              ><span class="mini-dot green"></span> Browser lookups</span
+            >
+          </div>
+          <p class="section-copy">
+            Resolve a code without leaving this page. First lookup fills the
+            cache; repeat it before expiry to get a hit.
+          </p>
+          <form id="resolve-form" class="resolve-form">
+            <label class="sr-only" for="resolve-code">Short code</label
+            ><input
+              id="resolve-code"
+              placeholder="Enter a short code"
+              pattern="[A-Za-z0-9_-]{3,32}"
+              required
+            /><button class="secondary" id="resolve-button" type="submit">
+              Resolve <span aria-hidden="true">→</span>
+            </button>
+          </form>
+          <div
+            class="request-route"
+            id="request-route"
+            aria-label="Lookup path"
+          >
+            <div class="route-node" id="route-app">
+              <span>01</span><strong>App</strong>
+            </div>
+            <div class="route-wire"><i></i></div>
+            <div class="route-node" id="route-cache">
+              <span>02</span><strong>Cache</strong>
+            </div>
+            <div class="route-wire db-wire"><i></i></div>
+            <div class="route-node" id="route-db">
+              <span>03</span><strong>Store</strong>
+            </div>
+          </div>
+          <div class="trace" id="trace" aria-live="polite">
+            <div class="trace-heading">
+              <span class="trace-symbol" id="trace-symbol">→</span>
+              <div>
+                <strong id="trace-title">Waiting for a lookup</strong
+                ><span id="trace-subtitle"
+                  >Create a link or choose one below.</span
+                >
+              </div>
+            </div>
+            <ol id="trace-steps">
+              <li class="idle"><span>1</span>Ask VoltCache</li>
+              <li class="idle"><span>2</span>Read browser storage on a miss</li>
+              <li class="idle"><span>3</span>Cache the destination</li>
+            </ol>
+            <div id="trace-destination" hidden>
+              <span>DESTINATION</span
+              ><a id="trace-url" target="_blank" rel="noopener"></a>
+            </div>
+          </div>
+          <p class="trace-footnote">
+            Counters reflect your interactions with this JavaScript model. They
+            are not measurements of the C++ server. Toggle the cache off to
+            demonstrate fallback.
+          </p>
+        </section>
+      </div>
+      <section class="panel links-panel" id="links">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">03 / YOUR LINKS</p>
+            <h2>Recent links</h2>
+          </div>
+          <button class="text-button" id="refresh-button" type="button">
+            Refresh <span aria-hidden="true">↻</span>
+          </button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Short link</th>
+                <th>Destination</th>
+                <th>Created</th>
+                <th><span class="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody id="link-list">
+              <tr>
+                <td colspan="4" class="empty">
+                  No links yet. Create your first one above.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="table-note">
+          Latest 12 links · Stored in this browser only · Refresh clears the
+          in-memory cache
+        </p>
+      </section>
+      <footer>
+        <span
+          >VoltCache <span class="footer-dash">—</span> A cache you can
+          explain.</span
+        ><span
+          ><a href="https://github.com/nomaanmunshi/VoltCache#start-here"
+            >Run the actual C++ server</a
+          ></span
+        >
+      </footer>
+    </main>
+  </body>
+</html>

@@ -6,6 +6,14 @@ VoltCache stores temporary copies of data that another application might need ag
 
 The dashboard uses real requests and statistics. It has a responsive layout, an animated cache stack, and a request path that changes when a lookup hits the cache or reaches SQLite. Motion respects your device's reduced-motion preference.
 
+## Browser demo
+
+[Open the GitHub Pages demo](https://nomaanmunshi.github.io/VoltCache/).
+
+This hosted version is a **JavaScript simulation**, not the C++ TCP server. It demonstrates cache-aside lookups, a three-entry LRU cache, expiration, and fallback. Links live in that browser's local storage; preview links are not shareable across devices. The actual C++ server and SQLite demo still run locally using the instructions below.
+
+To publish from this repository, open **Settings → Pages**, choose **Deploy from a branch**, select **main** and **/docs**, and save. No frontend build is required. The Pages files are in `docs/index.html` and `docs/site/`. Run the cache-model checks with `node tests/pages-model.mjs`.
+
 ## Start here
 
 You need a C++17 compiler, CMake 3.20 or newer, and Python 3.10 or newer. Asio's headers are included. The Python app uses the standard library; there is no npm or pip install for the app.
