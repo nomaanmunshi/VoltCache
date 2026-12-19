@@ -46,6 +46,9 @@ private:
     std::size_t capacity_;
     std::list<std::string> recency_; // Most recently used at the front.
     Map entries_;
+    // Never later than the earliest live deadline. Removing or extending a
+    // TTL can cause an extra sweep but cannot postpone expiry.
+    std::optional<Time> sweep_due_;
     Stats stats_;
 };
 

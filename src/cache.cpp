@@ -77,6 +77,8 @@ bool Cache::expire(const std::string& key, std::chrono::seconds ttl, Time now) {
         if (ttl.count() < 0 || ttl > std::chrono::duration_cast<std::chrono::seconds>(Time::max() - now))
             throw std::invalid_argument("TTL out of range");
         it->second.expires = now + ttl;
+        if (!sweep_due_ || *it->second.expires < *sweep_due_)
+            sweep_due_ = it->second.expires;
     }
     return true;
 }
@@ -89,13 +91,20 @@ std::int64_t Cache::ttl(const std::string& key, Time now) {
 }
 
 std::size_t Cache::cleanup(Time now) {
+    if (!sweep_due_ || now < *sweep_due_) return 0;
+    sweep_due_.reset();
     std::size_t removed = 0;
     for (auto it = entries_.begin(); it != entries_.end();) {
         if (it->second.expires && now >= *it->second.expires) {
             auto expired = it++;
             remove(expired);
             ++removed;
-        } else ++it;
+        } else {
+            const auto deadline = it->second.expires;
+            if (deadline && (!sweep_due_ || *deadline < *sweep_due_))
+                sweep_due_ = deadline;
+            ++it;
+        }
     }
     stats_.expired += removed;
     return removed;
