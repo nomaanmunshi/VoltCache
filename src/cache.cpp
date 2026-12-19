@@ -74,7 +74,10 @@ bool Cache::expire(const std::string& key, std::chrono::seconds ttl, Time now) {
     if (it == entries_.end()) return false;
     if (ttl.count() == 0) remove(it);
     else {
-        if (ttl.count() < 0 || ttl > std::chrono::duration_cast<std::chrono::seconds>(Time::max() - now))
+        // Validate the duration before converting to clock ticks. Subtracting
+        // a negative time point from Time::max() would itself overflow.
+        if (ttl.count() < 0 || ttl > std::chrono::duration_cast<std::chrono::seconds>(Clock::duration::max())
+            || now > Time::max() - ttl)
             throw std::invalid_argument("TTL out of range");
         it->second.expires = now + ttl;
         if (!sweep_due_ || *it->second.expires < *sweep_due_)

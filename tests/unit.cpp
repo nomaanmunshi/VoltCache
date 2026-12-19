@@ -73,6 +73,15 @@ void policies() {
     check(deadline.cleanup(now + 4s) == 1 && !deadline.exists("a", now + 4s), "deadline shortened");
     check(deadline.cleanup(now + 6s) == 1 && deadline.size() == 1, "subsequent deadline preserved");
     check(deadline.get("c", now + 9s) == "replacement", "persistent value survives sweeps");
+    Cache boundary(1);
+    auto early = now - 1s;
+    boundary.set("a", "1", early);
+    check(boundary.expire("a", 2s, early) && boundary.ttl("a", early) == 2, "negative clock epoch");
+    boundary.set("a", "1", Cache::Time::max() - 1s);
+    rejects([&] { boundary.expire("a", 2s, Cache::Time::max() - 1s); }, "deadline overflow");
+    rejects([&] { boundary.expire("a", std::chrono::seconds::max(), now); }, "duration overflow");
+    check(boundary.expire("a", 1s, Cache::Time::max() - 1s) &&
+          boundary.cleanup(Cache::Time::max()) == 1, "last representable deadline");
     Cache updates(2);
     updates.set("a", "1", now);
     updates.set("b", "2", now);
