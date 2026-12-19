@@ -128,6 +128,36 @@ class NetworkTests(unittest.TestCase):
             self.assertEqual(state["expired_entries_removed"], 1)
             self.assertEqual(client.command("GET", "soon"), [b"NOT_FOUND"])
 
+    def test_partial_body_is_never_committed(self):
+        packet = encode(["SET", "partial", b"x" * 2048])
+        with self.connect() as control:
+            for n in (4, 5, len(packet) - 1):
+                with self.connect() as sender:
+                    sender.socket.sendall(packet[:n])
+                    sender.socket.shutdown(socket.SHUT_WR)
+                    self.assertEqual(sender.socket.recv(1), b"")
+                self.assertEqual(control.command("GET", "partial"), [b"NOT_FOUND"])
+
+    def test_shutdown_during_incomplete_frame(self):
+        with self.connect() as client:
+            client.command("PING")
+            client.socket.sendall(encode(["SET", "k", "v"])[:-1])
+            self.server.stop()
+            self.assertEqual(self.server.child.returncode, 0)
+            try:
+                self.assertEqual(client.socket.recv(1), b"")
+            except ConnectionResetError:
+                pass  # A close with unread data can reset the peer.
+
+    def test_partial_body_deadline(self):
+        small = server("--timeout-ms", "250")
+        self.addCleanup(small.close)
+        with Client(port=small.port, timeout=3) as client:
+            client.socket.sendall(encode(["SET", "k", "v"])[:-1])
+            self.assertEqual(client.socket.recv(1), b"")
+        with Client(port=small.port, timeout=3) as other:
+            self.assertEqual(other.command("GET", "k"), [b"NOT_FOUND"])
+
     def test_multiple_clients(self):
         def worker(index):
             with self.connect() as client:

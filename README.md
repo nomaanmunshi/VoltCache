@@ -1,10 +1,8 @@
 # VoltCache
 
-A small C++ cache server, with a CLI and a working URL shortener.
+A C++17 in-memory cache with a length-prefixed TCP protocol, asynchronous Asio sessions and a single owner for LRU and TTL state. A Python URL shortener shows how SQLite can serve requests when the cache is offline.
 
-VoltCache stores temporary copies of data that another application might need again. The URL shortener makes that visible: the first lookup reads SQLite, and the next can use VoltCache. Stop the cache and the same link still works, because SQLite keeps the original.
-
-The dashboard uses real requests and statistics. It has a responsive layout, an animated cache stack, and a request path that changes when a lookup hits the cache or reaches SQLite. Motion respects your device's reduced-motion preference.
+[Load tests and raw results](docs/benchmarks.md) · [Architecture](docs/architecture.md) · [Wire protocol](docs/protocol.md)
 
 ## Browser demo
 
@@ -156,7 +154,7 @@ flowchart TD
 
 The server runs `io_context::run()` on one thread. Socket work is asynchronous, but cache commands execute serially. That removes cache locking and makes command ordering clear. The application queue is bounded, and each connection can have at most one command waiting there. The operating system can buffer further incoming bytes; the application does not allocate an unbounded pipeline per client.
 
-A normal cache lookup and LRU update take average O(1) time, excluding copying the key/value. A full expiration sweep takes O(n); inserting at capacity also sweeps to avoid evicting a live entry while expired ones occupy space. Large caches can therefore cause event-loop pauses. This tradeoff is intentional and documented rather than hidden behind an O(1) claim for every operation.
+The hash map provides average O(1) lookup, and list splicing updates recency in O(1). A single timestamp rules out full-cache scans until a TTL might be due. When the bound is reached, a sweep still costs O(n) on the event loop.
 
 The demo opens a cache connection for each resolution and uses that connection for lookup and population. The interactive CLI opens a connection per command so an idle prompt does not occupy a server slot. The benchmark reuses its connections. That difference matters when interpreting performance. Concurrent cache misses may read the same SQLite row more than once; there is no request coalescing.
 
@@ -192,7 +190,7 @@ node tests/browser.cjs
 
 ## Measure it yourself
 
-Start a release-build server, then run:
+For a Linux workload sweep with a disposable server, follow the [benchmark guide](docs/benchmarks.md). For a short GET run, start a release-build server and run the following command in another terminal.
 
 ```sh
 python3 tools/benchmark.py --clients 4 --requests 5000 --keys 100 \
@@ -213,7 +211,7 @@ A short development run completed 8,000 GETs across four clients with 128-byte v
 | `--queue-capacity` | `1024`      | 1–65,536 pending commands                                           |
 | `--max-clients`    | `256`       | 1–4,096                                                             |
 | `--timeout-ms`     | `10000`     | 10–3,600,000; incoming complete-frame or outgoing response deadline |
-| `--cleanup-ms`     | `1000`      | 10–3,600,000; periodic full sweep                                   |
+| `--cleanup-ms`     | `1000`      | 10–3,600,000; periodic expiry check                                   |
 
 At connection capacity, a new socket is closed. At command-queue capacity, the response is `ERROR BUSY`; that rejected command is not executed. Defaults allow fewer clients than queue slots, so queue overload is normally prevented by the connection limit first. Set a smaller queue if you want to demonstrate BUSY behavior.
 

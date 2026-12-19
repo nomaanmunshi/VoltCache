@@ -1,0 +1,34 @@
+# VoltCache interview guide
+
+## Explain one cache miss
+
+Start with a GET in `demo/app.py`, inside `Store.resolve`. The app sends a framed request via `demo/client.py`. In `src/server.cpp`, an Asio session reads the declared frame, calls the decoder in `src/protocol.cpp`, then asks the server to enqueue one command. A posted handler in `Server::drain` dispatches through `src/commands.cpp` to the cache in `src/cache.cpp`. If the key is expired or missing, the reply is NOT_FOUND. The app reads SQLite, attempts SET with EX and returns the redirect. Cache downtime leaves the database path available. The C++ server itself never opens the database.
+
+## Technical questions to practise
+
+1. **How can one thread serve many clients?** Asio registers asynchronous reads, writes and timers. A session waiting for bytes frees the event loop to run another handler. Handlers execute serially on one thread, so slow CPU work still delays everyone.
+2. **How do partial reads and two commands in one packet work?** TCP delivers a stream. The session reads exactly four length bytes, then exactly the announced payload bytes. Additional bytes remain for the next header after the current reply. Pipelining preserves per-connection ordering.
+3. **What maintains buffer lifetime?** Read and write callbacks capture a shared session pointer. The output string belongs to the session. A pending queue item captures a weak pointer to avoid unnecessarily retaining the session, and locks it before replying.
+4. **How is a slow client contained?** One timer covers header and body, so sending one byte at a time does not reset the deadline. The write has a separate deadline. Progress depends on the event loop servicing timers, so this is not a hard real-time limit.
+5. **How is backpressure implemented?** The session pauses reads until its response finishes. The FIFO in `include/voltcache/queue.hpp` rejects admission at capacity and returns BUSY. A separate connection limit closes excess sockets. Kernel buffers can still hold unread bytes.
+6. **Can the default queue fill?** Normally no. With one outstanding request per session and 256 clients, 1,024 slots exceed regular demand. The overload integration test configures a smaller queue. Check queue peak and BUSY counters before claiming saturation.
+7. **What is the LRU algorithm?** The unordered map stores values and list iterators. A successful GET or an update splices that node to the front. Admission at capacity tries cleanup first, then removes the back node if necessary. EXISTS and TTL leave recency alone.
+8. **Does rehashing invalidate the LRU iterators?** The iterators refer to list nodes in a separate container. Rehashing can invalidate map iterators, so those are not retained across insertions. Removing an entry erases its list node and its map record together.
+9. **Why delete copying and moving of Cache?** A default copy could retain iterators into the original list. The API also forbids moving to keep ownership simple. The event loop constructs and owns one instance.
+10. **How do exact expiry and lazy cleanup coexist?** Read operations call `find_live`, comparing the monotonic time with the stored deadline using >=. Cleanup reclaims other expired entries. A live key with under one second left reports zero because the conversion floors seconds.
+11. **Why is the new sweep guard safe?** The stored deadline is a lower bound on the next live expiry. Assigning an earlier date lowers it. Removing or extending a TTL can only make it too early. If the bound is due, a scan re-establishes the minimum. No scan is needed with no possible expiration.
+12. **What are the true costs?** For bounded keys, expected map work and list movement are constant time. Hash collisions, rehashing and due sweeps can cost O(n). GET copies O(value bytes). Storage includes two copies of keys, values, nodes, hash buckets and per-session buffers. An entry limit is not a byte ceiling.
+13. **Why avoid a heap of expirations?** The guard removes scans on the measured TTL-free path with constant extra metadata. A heap adds update bookkeeping or stale records. It becomes worth testing if due sweeps cause repeatable latency spikes.
+14. **What does shutdown guarantee?** SIGINT or SIGTERM closes the acceptor and sessions and cancels cleanup. Pending commands may be dropped. A connection loss after a write leaves the caller uncertain whether the server executed the command. No durable or exactly-once semantics exist.
+15. **How were failures tested?** `tests/unit.cpp` uses explicit times to test boundaries and deadline changes. `tests/integration.py` starts processes, sends fragmented and truncated frames, checks overload and timeout behavior, then exercises the URL shortener with a temporary database.
+16. **What did the comparison isolate?** `tools/churn.cpp` preloads a full cache, then times 10,000 fresh inserts with exactly 10,000 evictions. Earlier code scanned all entries on every admission. The guard avoids those scans when TTLs are absent. The timer excludes TCP and setup.
+17. **Why can adding clients hurt throughput?** `tools/load.py` uses one Python thread per connection with one operation in flight. Thread scheduling, Python processing and shared host contention can dominate. At 64 clients the server queue still stayed far below capacity. A second load host or native generator would help separate these costs.
+18. **What is the danger of citing the historical 23.6k GET/s figure?** It spans under a second, on another machine. Repeats showed substantial variation. The longer series mixes writes with reads, so it is a separate workload. Neither establishes production throughput.
+19. **What do the SQLite tests establish?** Immutable short codes persist across application restart and can be resolved without the cache. Concurrent misses can cause redundant database reads. There is no distributed cache coherence protocol.
+
+## Hands-on checks
+
+- **First priority.** Trace one eviction with a deleted earliest TTL. Change the comparison to a strict greater-than locally. Predict the exact-boundary assertion that should fail, run the tests and restore the correct comparison.
+- **Second priority.** Add a read-only PEEK command that leaves recency and hit counters unchanged. Extend arity checks and test that the next victim is unchanged. Explain why reusing GET directly breaks the contract.
+- **Third priority.** Add a queue residence-time measurement around admission and drain. Compare the client p95 with time spent in the FIFO. Keep the two units explicit and explain how you would avoid unbounded sampling memory.
+- **Before an interview.** From a clean checkout, reproduce the [load and admission experiments](benchmarks.md). Explain why the two results can move in opposite directions and why a cache miss might cost more than a local SQLite query.

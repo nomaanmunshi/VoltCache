@@ -1,26 +1,38 @@
 name: Build and test
 on: [push, pull_request]
+permissions:
+  contents: read
+
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        include:
+          - {os: ubuntu-latest, build: Release, sanitize: 'OFF'}
+          - {os: macos-latest, build: Release, sanitize: 'OFF'}
+          - {os: ubuntu-latest, build: Debug, sanitize: 'OFF'}
+          - {os: ubuntu-latest, build: Debug, sanitize: 'ON'}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      UBSAN_OPTIONS: halt_on_error=1
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build }} -DVOLTCACHE_SANITIZERS=${{ matrix.sanitize }}
       - run: cmake --build build --parallel 2
-      - run: ctest --test-dir build --output-on-failure
-  sanitizers:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - run: ctest --test-dir build --output-on-failure --output-junit report.xml
+      - run: node tests/pages-model.mjs
+      - name: Smoke-test workload driver on Linux
+        if: matrix.os == 'ubuntu-latest' && matrix.build == 'Release'
+        run: python3 tools/load.py --size 128 --clients 4 --seconds 0.3 --warmup 0.1 --repeat 1 --output build/smoke.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          python-version: "3.12"
-      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DVOLTCACHE_SANITIZERS=ON
-      - run: cmake --build build --parallel 2
-      - run: ctest --test-dir build --output-on-failure
+          name: reports-${{ matrix.os }}-${{ matrix.build }}-san-${{ matrix.sanitize }}
+          path: |
+            build/report.xml
+            build/smoke.jsonl
