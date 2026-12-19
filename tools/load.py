@@ -3,6 +3,7 @@ import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from itertools import product
+import hashlib
 import json
 import math
 import os
@@ -159,9 +160,14 @@ def main():
         parser.error("invalid client count, payload size, duration or repetition count")
     env = dict(os=platform.platform(), cpu=cpu_model(), cpus=os.cpu_count(),
                python=platform.python_version(), host="127.0.0.1")
+    executable = Path(args.server).resolve(strict=True)
+    env["server_sha256"] = hashlib.sha256(executable.read_bytes()).hexdigest()
+    args.server = str(executable)
     failed = False
     with args.output.open("x") as out:
         for rep, mode, count, size in product(range(1, args.repeat + 1), args.mode, args.clients, args.size):
+            if hashlib.sha256(executable.read_bytes()).hexdigest() != env["server_sha256"]:
+                raise RuntimeError("Server binary changed between trials. Use a fresh output file.")
             row = trial(args, mode, count, size)
             row.update(repeat=rep, environment=env, utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
             print(json.dumps(row), file=out, flush=True)

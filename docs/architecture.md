@@ -16,7 +16,9 @@ The server stops accepting, cancels cleanup, and closes active sessions on SIGIN
 
 The hash map stores each value, an optional monotonic expiration deadline, and an iterator into the recency list. `GET` and `SET` move the list node to the front. `EXISTS`, `TTL`, and `EXPIRE` do not change recency. Removal updates both containers.
 
-Lookup is average O(1), and list movement is O(1). Keys and values still need to be copied or hashed. A periodic sweep traverses all entries, O(n), on the event loop. Admission at capacity also sweeps before choosing an LRU victim. A full cache with no expired entries therefore has an O(n) insertion path. This is a simple, honest first implementation; an expiration index would be justified if measurements showed this scan to be a bottleneck.
+Hash lookup takes average O(1) time for bounded keys. GET also copies the value and SET must store it. Moving a list node is O(1). A single timestamp, `sweep_due_`, bounds the earliest possible expiration. Setting a shorter TTL lowers the bound. Extending, deleting or replacing a TTL can leave the bound early, which only causes an extra scan. A full scan removes expired keys and recomputes the bound over remaining deadlines.
+
+When there is no bound or the bound is still in the future, cleanup returns in O(1). This removes a scan on every full-cache admission in TTL-free workloads. When expiration is possible, cleanup costs O(n). Periodic checks, STATS and full-cache admission all share this rule. A burst of near-simultaneous expirations can still delay the single event loop. There is no auxiliary heap or per-key timer allocation.
 
 TTL uses `steady_clock`, so wall-clock corrections do not extend an entry's life. At exactly the deadline the entry is absent, even before cleanup runs. `TTL` floors remaining seconds, so a live entry with less than one second left reports zero.
 
