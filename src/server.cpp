@@ -28,7 +28,7 @@ public:
           acceptor_(io, tcp::endpoint(asio::ip::make_address(config.host), config.port)), cleanup_(io) {}
     void start();
     void stop();
-    void submit(Message request, std::function<void(Message)> reply);
+    void submit(Message request, const std::function<void(Message)>& reply);
     void departed(const std::shared_ptr<Session>& session) { sessions_.erase(session); }
     unsigned int timeout_ms() const { return config_.timeout_ms; }
     unsigned short port() const { return acceptor_.local_endpoint().port(); }
@@ -91,11 +91,11 @@ private:
             self->deadline_.cancel();
             // At most one queued command per connection; response order is preserved.
             self->server_.submit(std::move(request), [weak = std::weak_ptr<Session>(self)](Message response) {
-                if (auto session = weak.lock()) session->write(std::move(response));
+                if (auto session = weak.lock()) session->write(response);
             });
         });
     }
-    void write(Message response, bool close_after = false) {
+    void write(const Message& response, bool close_after = false) {
         if (closed_) return;
         output_ = frame(response);
         arm_deadline();
@@ -137,7 +137,7 @@ void Server::accept() {
     });
 }
 
-void Server::submit(Message request, std::function<void(Message)> reply) {
+void Server::submit(Message request, const std::function<void(Message)>& reply) {
     // Keep the callback intact if admission fails.
     if (!pending_.push(Work{std::move(request), reply})) {
         ++busy_;
