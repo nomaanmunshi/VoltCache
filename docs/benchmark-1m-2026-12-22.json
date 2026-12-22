@@ -1,0 +1,102 @@
+{
+  "timestamp": "2026-12-22T19:07:16Z",
+  "environment": {
+    "os": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "machine": "x86_64",
+    "processor": "AMD EPYC 9V74 80-Core Processor",
+    "logical_cpus": 9,
+    "python": "3.12.16"
+  },
+  "workload": {
+    "host": "127.0.0.1",
+    "port": 35021,
+    "clients": 4,
+    "requests_per_client": 250000,
+    "keys": 100,
+    "value_bytes": 128,
+    "requested_hit_ratio": 0.8,
+    "connection": "persistent, one outstanding GET per client",
+    "seed": 1729
+  },
+  "results": {
+    "elapsed_seconds": 45.788426,
+    "successes": 1000000,
+    "errors": 0,
+    "hits": 800015,
+    "misses": 199985,
+    "successful_requests_per_second": 21839.58,
+    "latency_microseconds": {
+      "p50": 157.955,
+      "p95": 367.817,
+      "p99": 544.219
+    }
+  },
+  "server_before": {
+    "entries": 100,
+    "capacity": 10000,
+    "hits": 16035,
+    "misses": 3965,
+    "evictions": 0,
+    "expired_entries_removed": 0,
+    "connected_clients": 1,
+    "queue_depth": 0,
+    "queue_peak": 4,
+    "queue_capacity": 1024,
+    "commands": 20305,
+    "busy_responses": 0,
+    "rejected_clients": 0,
+    "uptime_seconds": 1
+  },
+  "server_after": {
+    "entries": 100,
+    "capacity": 10000,
+    "hits": 816050,
+    "misses": 203950,
+    "evictions": 0,
+    "expired_entries_removed": 0,
+    "connected_clients": 1,
+    "queue_depth": 0,
+    "queue_peak": 4,
+    "queue_capacity": 1024,
+    "commands": 1020306,
+    "busy_responses": 0,
+    "rejected_clients": 0,
+    "uptime_seconds": 47
+  },
+  "methodology": {
+    "source": "VoltCache source archive from 2026-11-11; relevant source files and benchmark client verified byte-identical by Git blob hash against the public repository on 2026-12-22.",
+    "verified_git_blobs": {
+      "src/cache.cpp": "5235be6e76a1e9a73a31fef4bac9b597df9006fd",
+      "src/protocol.cpp": "1a5c420ae8347c3b7c45918572816a2d808ca8e7",
+      "src/commands.cpp": "cdf202e7f5d370ad1b9dfd5e061f18b570af8f9c",
+      "src/server.cpp": "2e4236c12d9a886819d01a1865cedaa7cfb297eb",
+      "include/voltcache/cache.hpp": "c43ef7236e2f7c95d72ee948d91794e84a34e538",
+      "include/voltcache/commands.hpp": "d6e6d128fcce9d633b18f1ba195fe31e828237d3",
+      "include/voltcache/protocol.hpp": "5e65ba12662e3c679987ed92d63778938f76e31d",
+      "include/voltcache/queue.hpp": "c41caa50397b1a8240fca4c6fe94420c89d9de00",
+      "tools/benchmark.py": "ec8efb906c490a582a3163a2e473b90e4d011665",
+      "demo/client.py": "85c70f8141462feccce4dc7a62501c86150fe5da",
+      "third_party/asio/include/asio/version.hpp": "c52fdd45b587d8fe18033a209077b7816147d880"
+    },
+    "compiler": "GCC 14.2.0 (Debian 14.2.0-19)",
+    "asio_version": "1.30.2",
+    "build_command": "g++ -std=c++17 -O3 -DNDEBUG -DASIO_STANDALONE -pthread -Iinclude -isystem third_party/asio/include src/cache.cpp src/protocol.cpp src/commands.cpp src/server.cpp -o build/voltcache-server",
+    "server_command": "./build/voltcache-server --host 127.0.0.1 --port 0",
+    "warmup_command": "python3 tools/benchmark.py --host 127.0.0.1 --port <selected-port> --clients 4 --requests 5000 --keys 100 --value-size 128 --hit-ratio 0.8",
+    "warmup_results": {
+      "elapsed_seconds": 1.061256,
+      "successes": 20000,
+      "errors": 0,
+      "hits": 16035,
+      "misses": 3965,
+      "successful_requests_per_second": 18845.6,
+      "latency_microseconds": {
+        "p50": 188.37,
+        "p95": 418.282,
+        "p99": 607.514
+      }
+    },
+    "benchmark_command": "python3 tools/benchmark.py --host 127.0.0.1 --port <selected-port> --clients 4 --requests 250000 --keys 100 --value-size 128 --hit-ratio 0.8 --output build/benchmark-long.json",
+    "scope": "One local TCP loopback run on a shared Linux development host. Requests include valid cache misses; measured latency is successful GET round-trip time from the Python clients. This is not a network-scale, production capacity, or distributed benchmark. Results are workload- and host-dependent; no claim of repeatability across environments."
+  }
+}
